@@ -368,4 +368,140 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
       // Wooden block with grain lines
       ctx.fillStyle = "rgba(180, 83, 9, 0.38)";
       ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth =
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(beamX, jawZoneY - 15, specWpx, 30);
+      ctx.strokeRect(beamX, jawZoneY - 15, specWpx, 30);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(beamX + 2, jawZoneY - 5);
+      ctx.lineTo(beamX + specWpx - 2, jawZoneY - 5);
+      ctx.moveTo(beamX + 2, jawZoneY + 5);
+      ctx.lineTo(beamX + specWpx - 2, jawZoneY + 5);
+      ctx.stroke();
+    } else if (state.specimen === "pvc") {
+      // PVC pipe cross-section / wall thickness
+      ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(beamX, jawZoneY - 16, specWpx, 32);
+      ctx.strokeRect(beamX, jawZoneY - 16, specWpx, 32);
+      ctx.fillStyle = "rgba(8, 18, 36, 0.7)";
+      ctx.fillRect(beamX, jawZoneY - 8, specWpx, 16);
+    } else if (state.specimen === "sphere") {
+      // Shaded metal/ping-pong sphere held between fixed & sliding jaws
+      const rPx = clamp(specWpx / 2, 8, 28);
+      const cx = beamX + rPx;
+      const radGrad = ctx.createRadialGradient(cx - rPx * 0.35, jawZoneY - rPx * 0.35, rPx * 0.1, cx, jawZoneY, rPx);
+      radGrad.addColorStop(0, "#6ee7b7");
+      radGrad.addColorStop(0.65, "#10b981");
+      radGrad.addColorStop(1, "#064e3b");
+      ctx.fillStyle = radGrad;
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(cx, jawZoneY, rPx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Hollow cylinder outer width view
+      ctx.fillStyle = "rgba(167, 139, 250, 0.25)";
+      ctx.strokeStyle = "#a78bfa";
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(beamX, jawZoneY - 15, specWpx, 30);
+      ctx.strokeRect(beamX, jawZoneY - 15, specWpx, 30);
+    }
+
+    // Alignment status line below caliper
+    ctx.font = "11px monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = diffCm < 0.03 ? "#34d399" : "#94a3b8";
+    ctx.fillText(
+      lang === "si"
+        ? `භාණ්ඩ මානය: ${targetCm.toFixed(2)} cm  |  වෙනස: ${diffCm.toFixed(2)} cm`
+        : `Specimen Dim: ${targetCm.toFixed(2)} cm  |  Delta: ${diffCm.toFixed(2)} cm`,
+      74,
+      244
+    );
+
+    // --- RIGHT: NIE Practical 01 Calculation & Readings Card ---
+    const cardX = 435;
+    const cardY = 44;
+    const cardW = 420;
+    const cardH = 198;
+
+    ctx.fillStyle = "#0f1e36";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+    ctx.lineWidth = 1;
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 13px sans-serif";
+    ctx.fillText(
+      lang === "si"
+        ? "පරීක්ෂණ 01 — වර්නියර් පාඨාංක හා පරිමාව"
+        : "PRACTICAL 01 — VERNIER READINGS & VOLUME",
+      cardX + 16,
+      cardY + 26
+    );
+
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "12px monospace";
+    ctx.fillText(
+      `LC = 0.01 cm (0.1 mm)  |  Obs = ${observedReadingCm.toFixed(2)} cm`,
+      cardX + 16,
+      cardY + 54
+    );
+    ctx.fillText(
+      `Zero Err = ${state.zeroErrorMm >= 0 ? "+" : ""}${state.zeroErrorMm.toFixed(1)} mm  =>  Corr = ${correctedReadingCm.toFixed(2)} cm`,
+      cardX + 16,
+      cardY + 78
+    );
+
+    ctx.fillStyle = "#34d399";
+    if (state.specimen === "block") {
+      const { l, b, h: ht } = state.blockDims;
+      ctx.fillText(`Block: l=${l.toFixed(1)}cm, b=${b.toFixed(1)}cm, h=${ht.toFixed(1)}cm`, cardX + 16, cardY + 106);
+    } else if (state.specimen === "pvc") {
+      const { doCm, diCm, lCm } = state.pvcDims;
+      ctx.fillText(`PVC: d_o=${doCm.toFixed(1)}cm, d_i=${diCm.toFixed(1)}cm, l=${lCm.toFixed(1)}cm`, cardX + 16, cardY + 106);
+    } else if (state.specimen === "sphere") {
+      ctx.fillText(`Sphere: diameter d = ${state.sphereDims.dCm.toFixed(2)} cm`, cardX + 16, cardY + 106);
+    } else {
+      ctx.fillText(`Hollow Cyl: d = ${state.cylDims.dCm.toFixed(2)} cm, depth l = ${state.cylDims.lCm.toFixed(2)} cm`, cardX + 16, cardY + 106);
+    }
+
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "bold 13px monospace";
+    ctx.fillText(`Calculated Volume V = ${volCm3.toFixed(2)} cm³`, cardX + 16, cardY + 134);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11.5px sans-serif";
+    ctx.fillText(
+      lang === "si"
+        ? "ශෝධිත පාඨාංකය = නිරීක්ෂිත පාඨාංකය − මූලාංක වරද (ලකුණ සමඟ)."
+        : "Corrected reading = Observed reading − signed zero error.",
+      cardX + 16,
+      cardY + 164
+    );
+    ctx.fillText(
+      lang === "si"
+        ? "'භාණ්ඩයට සවි කරන්න' ඔබා හෝ drag කර නිවැරදි මිනුම ගන්න."
+        : "Click 'Fit to Specimen' or drag to match the specimen dimension.",
+      cardX + 16,
+      cardY + 184
+    );
+  }
+
+  function onDragX(x, lang, ui) {
+    const beamX = 112;
+    const pxPerCm = 34;
+    const nextCm = clamp((x - beamX) / pxPerCm, 0, 7.0);
+    state.jawOpenCm = Math.round(nextCm * 100) / 100;
+    const canvas = document.getElementById("simCanvas");
+    if (canvas) render(canvas.getContext("2d"), canvas, lang, ui);
+  }
+
+  return { render, onDragX };
+})();
