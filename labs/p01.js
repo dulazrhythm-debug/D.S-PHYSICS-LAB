@@ -7,12 +7,13 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
     jawOpenCm: 6.0, // Current jaw / depth opening in cm (0.00 to 7.00 cm)
     leastCountCm: 0.01, // 0.01 cm = 0.1 mm
     zeroErrorMm: 0.0, // Zero error in mm (-0.2, 0.0, +0.3)
-    showSideBox: false, // Hidden by default; opened via button to give full width to practical
+    showSideBox: false, // Toggled via top-right canvas button or control button
     blockDims: { l: 6.0, b: 4.0, h: 2.0 },
     pvcDims: { doCm: 1.8, diCm: 1.3, lCm: 6.0 },
     sphereDims: { dCm: 2.0 },
     cylDims: { dCm: 2.4, lCm: 4.5 },
-    lastLayout: { beamX: 110, pxPerCm: 48 }
+    lastLayout: { beamX: 110, pxPerCm: 48 },
+    lastToggleRect: null
   };
 
   function clamp(v, min, max) {
@@ -58,16 +59,62 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
     return state.cylDims.dCm;
   }
 
+  function redrawNow(lang, ui) {
+    if (ui && typeof ui.redraw === "function") {
+      ui.redraw();
+      return;
+    }
+    const canvas = document.getElementById("simCanvas");
+    if (canvas) render(canvas.getContext("2d"), canvas, lang, ui);
+  }
+
+  function bindCanvasToggleOnce(canvas, lang, ui) {
+    if (!canvas || canvas.dataset.p01ToggleBound === "1") return;
+    canvas.dataset.p01ToggleBound = "1";
+    canvas.addEventListener("pointerdown", (e) => {
+      const r = state.lastToggleRect;
+      if (!r) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / Math.max(1, rect.width);
+      const scaleY = canvas.height / Math.max(1, rect.height);
+      const cx = (e.clientX - rect.left) * scaleX;
+      const cy = (e.clientY - rect.top) * scaleY;
+      if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
+        e.stopPropagation();
+        state.showSideBox = !state.showSideBox;
+        redrawNow(lang, ui);
+      }
+    });
+  }
+
   function render(ctx, canvas, lang, ui) {
+    bindCanvasToggleOnce(canvas, lang, ui);
+
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
+    // Laboratory slate-navy background with subtle grid lines
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "#0b182e");
-    bg.addColorStop(1, "#060d19");
+    bg.addColorStop(0, "#091528");
+    bg.addColorStop(1, "#050b16");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx < w; gx += 40) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+      ctx.stroke();
+    }
+    for (let gy = 0; gy < h; gy += 40) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
 
     const jawHund = toHundredths(state.jawOpenCm);
     const jawCm = jawHund / 100;
@@ -106,8 +153,8 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
 
     ui.hintEl.textContent =
       lang === "si"
-        ? "හනු (Jaws) හෝ ගැඹුර මනින කූර මත drag කර පාඨාංක ලබා ගන්න; විස්තර පෙට්ටිය සඳහා 'පාඨාංක පෙන්වන්න' ඔබන්න"
-        : "Drag across the caliper jaws or depth rod to measure; click 'Show Readings' to open the side summary box";
+        ? "හනු (Jaws) හෝ ගැඹුර මනින කූර මත drag කර පාඨාංක ගන්න; ඉහළ දකුණු බොත්තමෙන් විස්තර පෙට්ටිය විවෘත/වසන්න"
+        : "Drag across the caliper jaws or depth bar to measure; toggle the top-right button to show/hide the readings box";
     ui.mainTitleEl.textContent =
       lang === "si"
         ? `ශෝධිත පාඨාංකය (${specimenName})`
@@ -165,9 +212,6 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
         <button id="p01FitBtn" type="button" style="padding:6px 10px;border-radius:6px;border:1px solid #38bdf8;background:#0f294a;color:#e0f2fe;cursor:pointer;font-size:12px;">
           ${lang === "si" ? "භාණ්ඩයට සවි කරන්න" : "Fit"}
         </button>
-        <button id="p01BoxBtn" type="button" style="padding:6px 10px;border-radius:6px;border:1px solid #34d399;background:#062e24;color:#a7f3d0;cursor:pointer;font-size:12px;">
-          ${lang === "si" ? "පාඨාංක පෙන්වන්න" : "Show Readings"}
-        </button>
       `;
 
       ui.controlsEl.querySelector("#p01SpecSel").addEventListener("change", (e) => {
@@ -178,33 +222,28 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
           state.dimMode = "length";
         }
         state.jawOpenCm = clamp(activeTargetCm(), 0, 7.0);
-        ui.redraw();
+        redrawNow(lang, ui);
       });
 
       ui.controlsEl.querySelector("#p01DimSel").addEventListener("change", (e) => {
         state.dimMode = e.target.value;
         state.jawOpenCm = clamp(activeTargetCm(), 0, 7.0);
-        ui.redraw();
+        redrawNow(lang, ui);
       });
 
       ui.controlsEl.querySelector("#p01ZeroSel").addEventListener("change", (e) => {
         state.zeroErrorMm = parseFloat(e.target.value);
-        ui.redraw();
+        redrawNow(lang, ui);
       });
 
       ui.controlsEl.querySelector("#p01JawSlider").addEventListener("input", (e) => {
         state.jawOpenCm = parseFloat(e.target.value);
-        ui.redraw();
+        redrawNow(lang, ui);
       });
 
       ui.controlsEl.querySelector("#p01FitBtn").addEventListener("click", () => {
         state.jawOpenCm = clamp(activeTargetCm(), 0, 7.0);
-        ui.redraw();
-      });
-
-      ui.controlsEl.querySelector("#p01BoxBtn").addEventListener("click", () => {
-        state.showSideBox = !state.showSideBox;
-        ui.redraw();
+        redrawNow(lang, ui);
       });
     }
 
@@ -212,259 +251,349 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
     const dimSel = ui.controlsEl.querySelector("#p01DimSel");
     const zeroSel = ui.controlsEl.querySelector("#p01ZeroSel");
     const jawSlider = ui.controlsEl.querySelector("#p01JawSlider");
-    const boxBtn = ui.controlsEl.querySelector("#p01BoxBtn");
     if (specSel) specSel.value = state.specimen;
     if (dimSel) dimSel.value = state.dimMode;
     if (zeroSel) zeroSel.value = String(state.zeroErrorMm);
     if (jawSlider) jawSlider.value = jawCm.toFixed(2);
-    if (boxBtn) {
-      boxBtn.textContent = state.showSideBox
-        ? lang === "si"
-          ? "පාඨාංක සඟවන්න"
-          : "Hide Readings"
-        : lang === "si"
-        ? "පාඨාංක පෙන්වන්න"
-        : "Show Readings";
-    }
 
-    // --- FULL-WIDTH PRACTICAL AREA WHEN SIDE BOX IS HIDDEN ---
-    const cardW = state.showSideBox ? Math.min(340, Math.max(240, Math.floor(w * 0.36))) : 0;
-    const rightBound = state.showSideBox ? w - cardW - 24 : w - 24;
-    const beamX = Math.max(76, Math.min(130, Math.floor(rightBound * 0.14)));
-    // Reserve space on right for depth rod extension
-    const maxScaleSpan = Math.max(220, rightBound - beamX - 92);
-    const pxPerCm = clamp(maxScaleSpan / 7.0, 28, 66);
-    const beamW = pxPerCm * 7.2;
-    const beamY = 98;
-    const beamH = 26;
-    const slideX = beamX + jawCm * pxPerCm;
+    // --- TOP-RIGHT TOGGLE BUTTON INSIDE PRACTICAL CANVAS ---
+    const btnLabel = state.showSideBox
+      ? lang === "si"
+        ? "✕ සඟවන්න"
+        : "✕ Hide"
+      : lang === "si"
+      ? "☰ පාඨාංක"
+      : "☰ Readings";
+    ctx.font = "bold 11px sans-serif";
+    const btnW = Math.max(82, ctx.measureText(btnLabel).width + 20);
+    const btnH = 26;
+    const btnX = w - btnW - 14;
+    const btnY = 12;
+    state.lastToggleRect = { x: btnX, y: btnY, w: btnW, h: btnH };
 
-    state.lastLayout = { beamX, pxPerCm };
-
-    // 1. Depth measuring rod (tail strip) coming out of rear of main beam
-    const rodX = beamX + beamW;
-    const rodLenPx = Math.max(16, (jawCm / 7.0) * 78);
-    const rodGrad = ctx.createLinearGradient(rodX, beamY + 10, rodX + rodLenPx, beamY + 16);
-    rodGrad.addColorStop(0, "#94a3b8");
-    rodGrad.addColorStop(1, isDepthMode ? "#38bdf8" : "#e2e8f0");
-    ctx.fillStyle = rodGrad;
-    ctx.strokeStyle = isDepthMode ? "#38bdf8" : "#cbd5e1";
-    ctx.lineWidth = isDepthMode ? 1.8 : 1.1;
-    ctx.fillRect(rodX, beamY + 10, rodLenPx, 6);
-    ctx.strokeRect(rodX, beamY + 10, rodLenPx, 6);
-
-    ctx.font = "10.5px monospace";
-    ctx.textAlign = "left";
-    ctx.fillStyle = isDepthMode ? "#38bdf8" : "#94a3b8";
-    ctx.fillText(
-      lang === "si" ? `ගැඹුර මනින කූර: ${jawCm.toFixed(2)} cm` : `Depth Bar: ${jawCm.toFixed(2)} cm`,
-      Math.min(rodX, rightBound - 150),
-      beamY - 6
-    );
-
-    // 2. Fixed left jaws (straight vertical inner measuring edge at beamX)
-    ctx.fillStyle = "#334155";
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = 1.5;
-
-    // Upper fixed internal jaw (outer measuring face on top-right)
-    ctx.beginPath();
-    ctx.moveTo(beamX, beamY);
-    ctx.lineTo(beamX - 24, beamY - 26);
-    ctx.lineTo(beamX - 24, beamY - 40);
-    ctx.lineTo(beamX + 14, beamY - 40);
-    ctx.lineTo(beamX + 20, beamY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Lower fixed external jaw (straight vertical measuring face at beamX)
-    ctx.beginPath();
-    ctx.moveTo(beamX, beamY + beamH);
-    ctx.lineTo(beamX - 28, beamY + beamH + 68);
-    ctx.lineTo(beamX - 10, beamY + beamH + 68);
-    ctx.lineTo(beamX + 22, beamY + beamH);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 3. Main scale beam (0 to 7 cm)
-    const steelGrad = ctx.createLinearGradient(0, beamY, 0, beamY + beamH);
-    steelGrad.addColorStop(0, "#64748b");
-    steelGrad.addColorStop(0.5, "#cbd5e1");
-    steelGrad.addColorStop(1, "#475569");
-    ctx.fillStyle = steelGrad;
-    ctx.strokeStyle = "#f1f5f9";
+    ctx.fillStyle = state.showSideBox ? "#0f294a" : "#0b2239";
+    ctx.strokeStyle = state.showSideBox ? "#38bdf8" : "#34d399";
     ctx.lineWidth = 1.2;
-    ctx.fillRect(beamX, beamY, beamW, beamH);
-    ctx.strokeRect(beamX, beamY, beamW, beamH);
+    ctx.beginPath();
+    ctx.roundRect(btnX, btnY, btnW, btnH, 6);
+    ctx.fill();
+    ctx.stroke();
 
-    // Main scale graduations (every 1 mm, labeled every 1 cm)
-    ctx.fillStyle = "#081224";
-    ctx.strokeStyle = "#081224";
-    ctx.font = "bold 9.5px monospace";
+    ctx.fillStyle = "#f1f5f9";
     ctx.textAlign = "center";
-    for (let mm = 0; mm <= 70; mm++) {
-      const xTick = beamX + mm * 0.1 * pxPerCm;
-      if (xTick > beamX + beamW - 2) break;
-      const isMajorCm = mm % 10 === 0;
-      const isHalfCm = mm % 5 === 0;
-      const tickLen = isMajorCm ? 13 : isHalfCm ? 9 : 5;
-      ctx.lineWidth = isMajorCm ? 1.5 : 0.9;
+    ctx.textBaseline = "middle";
+    ctx.fillText(btnLabel, btnX + btnW / 2, btnY + btnH / 2 + 0.5);
+    ctx.textBaseline = "alphabetic";
+
+    // --- LAYOUT BOUNDS ---
+    const cardW = state.showSideBox ? Math.min(340, Math.max(245, Math.floor(w * 0.35))) : 0;
+    const rightBound = state.showSideBox ? w - cardW - 22 : w - 22;
+
+    if (isDepthMode) {
+      // --- NIE FIG 1.7 STYLE: VERTICAL DEPTH MEASUREMENT ON HOLLOW CYLINDER ---
+      // Base of main scale rests flat on top rim of the hollow cylinder; depth rod drops into cavity
+      const cylW = Math.min(180, Math.max(120, Math.floor(rightBound * 0.24)));
+      const cylH = Math.min(138, Math.max(104, h - 115));
+      const cylX = Math.max(86, Math.floor(rightBound * 0.24));
+      const cylTopY = 74;
+      const cylBotY = cylTopY + cylH;
+      const wallT = 12;
+
+      // Hollow cylinder outer body & inner bore
+      const cylGrad = ctx.createLinearGradient(cylX, cylTopY, cylX + cylW, cylTopY);
+      cylGrad.addColorStop(0, "#334155");
+      cylGrad.addColorStop(0.5, "#64748b");
+      cylGrad.addColorStop(1, "#1e293b");
+      ctx.fillStyle = cylGrad;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(cylX, cylTopY, cylW, cylH);
+      ctx.strokeRect(cylX, cylTopY, cylW, cylH);
+
+      // Inner hollow cavity
+      const innerLeft = cylX + wallT;
+      const innerRight = cylX + cylW - wallT;
+      const innerBottom = cylBotY - wallT;
+      ctx.fillStyle = "#060e1c";
+      ctx.fillRect(innerLeft, cylTopY, innerRight - innerLeft, innerBottom - cylTopY);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(innerLeft, cylTopY, innerRight - innerLeft, innerBottom - cylTopY);
+
+      // Caliper beam resting horizontally across the top rim of the cylinder
+      const beamX = cylX - 18;
+      const beamY = cylTopY - 22;
+      const beamW = Math.min(260, Math.max(180, rightBound - beamX - 45));
+      const beamH = 22;
+      const pxPerCm = beamW / 7.2;
+      state.lastLayout = { beamX, pxPerCm };
+
+      const beamGrad = ctx.createLinearGradient(0, beamY, 0, beamY + beamH);
+      beamGrad.addColorStop(0, "#64748b");
+      beamGrad.addColorStop(0.5, "#cbd5e1");
+      beamGrad.addColorStop(1, "#475569");
+      ctx.fillStyle = beamGrad;
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(beamX, beamY, beamW, beamH);
+      ctx.strokeRect(beamX, beamY, beamW, beamH);
+
+      // Main scale ticks along beam
+      ctx.fillStyle = "#081224";
+      ctx.strokeStyle = "#081224";
+      ctx.font = "bold 8.5px monospace";
+      ctx.textAlign = "center";
+      for (let mm = 0; mm <= 70; mm += 2) {
+        const tx = beamX + mm * 0.1 * pxPerCm;
+        if (tx > beamX + beamW - 2) break;
+        const major = mm % 10 === 0;
+        ctx.lineWidth = major ? 1.3 : 0.8;
+        ctx.beginPath();
+        ctx.moveTo(tx, beamY + beamH);
+        ctx.lineTo(tx, beamY + beamH - (major ? 10 : 5));
+        ctx.stroke();
+        if (major) ctx.fillText(String(mm / 10), tx, beamY + beamH - 12);
+      }
+
+      // Vertical depth rod descending from caliper into cylinder inner bottom
+      const rodX = cylX + cylW * 0.52;
+      const maxDepthPx = innerBottom - (beamY + beamH);
+      const rodLenPx = clamp((jawCm / 6.5) * maxDepthPx, 8, maxDepthPx);
+      ctx.fillStyle = "#38bdf8";
+      ctx.strokeStyle = "#bae6fd";
+      ctx.lineWidth = 1.1;
+      ctx.fillRect(rodX - 3, beamY + beamH, 6, rodLenPx);
+      ctx.strokeRect(rodX - 3, beamY + beamH, 6, rodLenPx);
+
+      // Dimension callout
+      ctx.font = "11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(
+        lang === "si"
+          ? `කුහර ගැඹුර (l): ${jawCm.toFixed(2)} cm  |  සිලින්ඩර ගැඹුර: ${targetCm.toFixed(2)} cm`
+          : `Depth Rod: ${jawCm.toFixed(2)} cm  |  Cylinder Depth l: ${targetCm.toFixed(2)} cm`,
+        cylX,
+        cylBotY + 20
+      );
+    } else {
+      // --- NIE FIG 1.1–1.6 STYLE: AUTHENTIC VERNIER CALIPER WITH JAWS & SPECIMEN ---
+      const beamX = Math.max(88, Math.min(136, Math.floor(rightBound * 0.15)));
+      const maxScaleSpan = Math.max(210, rightBound - beamX - 88);
+      const pxPerCm = clamp(maxScaleSpan / 7.0, 28, 64);
+      const beamW = pxPerCm * 7.2;
+      const beamY = 96;
+      const beamH = 26;
+      const slideX = beamX + jawCm * pxPerCm;
+
+      state.lastLayout = { beamX, pxPerCm };
+
+      // 1. Rear depth rod extending from right end of main scale
+      const rodX = beamX + beamW;
+      const rodLenPx = Math.max(14, (jawCm / 7.0) * 68);
+      const rodGrad = ctx.createLinearGradient(rodX, beamY + 10, rodX + rodLenPx, beamY + 16);
+      rodGrad.addColorStop(0, "#94a3b8");
+      rodGrad.addColorStop(1, "#e2e8f0");
+      ctx.fillStyle = rodGrad;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1.1;
+      ctx.fillRect(rodX, beamY + 10, rodLenPx, 6);
+      ctx.strokeRect(rodX, beamY + 10, rodLenPx, 6);
+
+      // 2. Fixed left jaws (upper internal & lower external with straight inner face at beamX)
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#f1f5f9";
+      ctx.lineWidth = 1.5;
+
+      // Upper fixed internal jaw
       ctx.beginPath();
-      ctx.moveTo(xTick, beamY + beamH);
-      ctx.lineTo(xTick, beamY + beamH - tickLen);
+      ctx.moveTo(beamX, beamY);
+      ctx.lineTo(beamX - 24, beamY - 26);
+      ctx.lineTo(beamX - 24, beamY - 40);
+      ctx.lineTo(beamX + 12, beamY - 40);
+      ctx.lineTo(beamX + 20, beamY);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
-      if (isMajorCm) {
-        ctx.fillText(String(mm / 10), xTick, beamY + beamH - 15);
+
+      // Lower fixed external jaw (straight vertical measuring face at beamX)
+      ctx.beginPath();
+      ctx.moveTo(beamX, beamY + beamH);
+      ctx.lineTo(beamX - 28, beamY + beamH + 66);
+      ctx.lineTo(beamX - 8, beamY + beamH + 66);
+      ctx.lineTo(beamX + 22, beamY + beamH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 3. Main scale beam (0 to 7 cm)
+      const steelGrad = ctx.createLinearGradient(0, beamY, 0, beamY + beamH);
+      steelGrad.addColorStop(0, "#64748b");
+      steelGrad.addColorStop(0.5, "#cbd5e1");
+      steelGrad.addColorStop(1, "#475569");
+      ctx.fillStyle = steelGrad;
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(beamX, beamY, beamW, beamH);
+      ctx.strokeRect(beamX, beamY, beamW, beamH);
+
+      // Main scale mm/cm graduations
+      ctx.fillStyle = "#081224";
+      ctx.strokeStyle = "#081224";
+      ctx.font = "bold 9.5px monospace";
+      ctx.textAlign = "center";
+      for (let mm = 0; mm <= 70; mm++) {
+        const xTick = beamX + mm * 0.1 * pxPerCm;
+        if (xTick > beamX + beamW - 2) break;
+        const isMajorCm = mm % 10 === 0;
+        const isHalfCm = mm % 5 === 0;
+        ctx.lineWidth = isMajorCm ? 1.5 : 0.9;
+        ctx.beginPath();
+        ctx.moveTo(xTick, beamY + beamH);
+        ctx.lineTo(xTick, beamY + beamH - (isMajorCm ? 13 : isHalfCm ? 9 : 5));
+        ctx.stroke();
+        if (isMajorCm) {
+          ctx.fillText(String(mm / 10), xTick, beamY + beamH - 15);
+        }
+      }
+
+      // 4. Sliding Vernier carriage, lock screw & jaws (zero line at slideX)
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+
+      // Sliding upper internal jaw
+      ctx.beginPath();
+      ctx.moveTo(slideX, beamY);
+      ctx.lineTo(slideX - 12, beamY - 40);
+      ctx.lineTo(slideX + 24, beamY - 40);
+      ctx.lineTo(slideX + 24, beamY - 26);
+      ctx.lineTo(slideX + 14, beamY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Sliding lower external jaw
+      ctx.beginPath();
+      ctx.moveTo(slideX, beamY + beamH);
+      ctx.lineTo(slideX - 8, beamY + beamH + 66);
+      ctx.lineTo(slideX + 8, beamY + beamH + 66);
+      ctx.lineTo(slideX + 18, beamY + beamH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Top clamp / thumb screw on sliding carriage
+      ctx.fillStyle = "#94a3b8";
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.1;
+      ctx.fillRect(slideX + 8, beamY - 12, 10, 12);
+      ctx.strokeRect(slideX + 8, beamY - 12, 10, 12);
+      ctx.beginPath();
+      ctx.arc(slideX + 13, beamY - 16, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Vernier scale plate (9 mm spanned by 10 divisions -> LC = 0.1 mm)
+      const vernierSpanPx = 0.9 * pxPerCm;
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(slideX, beamY + beamH, vernierSpanPx, 19);
+      ctx.strokeRect(slideX, beamY + beamH, vernierSpanPx, 19);
+
+      for (let v = 0; v <= 10; v++) {
+        const vx = slideX + (v / 10) * vernierSpanPx;
+        const isCoinc = v === vernierDiv;
+        ctx.lineWidth = v === 0 || v === 10 || isCoinc ? 1.7 : 0.9;
+        ctx.strokeStyle = isCoinc ? "#34d399" : "#f8fafc";
+        ctx.beginPath();
+        ctx.moveTo(vx, beamY + beamH);
+        ctx.lineTo(vx, beamY + beamH + (v % 5 === 0 ? 12 : 8));
+        ctx.stroke();
+      }
+
+      // 5. Specimen held between fixed & sliding jaws
+      const specWpx = clamp(targetCm, 0.3, 7.0) * pxPerCm;
+      const jawZoneY = beamY + beamH + 34;
+
+      if (state.specimen === "block") {
+        ctx.fillStyle = "rgba(180, 83, 9, 0.42)";
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(beamX, jawZoneY - 15, specWpx, 30);
+        ctx.strokeRect(beamX, jawZoneY - 15, specWpx, 30);
+      } else if (state.specimen === "pvc") {
+        ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(beamX, jawZoneY - 16, specWpx, 32);
+        ctx.strokeRect(beamX, jawZoneY - 16, specWpx, 32);
+        ctx.fillStyle = "rgba(8, 18, 36, 0.75)";
+        ctx.fillRect(beamX, jawZoneY - 7, specWpx, 14);
+      } else if (state.specimen === "sphere") {
+        const rPx = clamp(specWpx / 2, 10, 28);
+        const cx = beamX + rPx;
+        const radGrad = ctx.createRadialGradient(
+          cx - rPx * 0.35,
+          jawZoneY - rPx * 0.35,
+          rPx * 0.1,
+          cx,
+          jawZoneY,
+          rPx
+        );
+        radGrad.addColorStop(0, "#6ee7b7");
+        radGrad.addColorStop(0.65, "#10b981");
+        radGrad.addColorStop(1, "#064e3b");
+        ctx.fillStyle = radGrad;
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, jawZoneY, rPx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(167, 139, 250, 0.26)";
+        ctx.strokeStyle = "#a78bfa";
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(beamX, jawZoneY - 15, specWpx, 30);
+        ctx.strokeRect(beamX, jawZoneY - 15, specWpx, 30);
       }
     }
 
-    // 4. Sliding Vernier carriage & jaws (zero line at slideX)
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 1.5;
-
-    // Sliding upper internal jaw
-    ctx.beginPath();
-    ctx.moveTo(slideX, beamY);
-    ctx.lineTo(slideX - 14, beamY - 40);
-    ctx.lineTo(slideX + 24, beamY - 40);
-    ctx.lineTo(slideX + 24, beamY - 26);
-    ctx.lineTo(slideX + 14, beamY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Sliding lower external jaw (vertical face at slideX)
-    ctx.beginPath();
-    ctx.moveTo(slideX, beamY + beamH);
-    ctx.lineTo(slideX - 10, beamY + beamH + 68);
-    ctx.lineTo(slideX + 6, beamY + beamH + 68);
-    ctx.lineTo(slideX + 18, beamY + beamH);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Vernier scale plate (9 mm spanned by 10 divisions -> LC = 0.1 mm)
-    const vernierSpanPx = 0.9 * pxPerCm;
-    ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = "#34d399";
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(slideX, beamY + beamH, vernierSpanPx, 19);
-    ctx.strokeRect(slideX, beamY + beamH, vernierSpanPx, 19);
-
-    ctx.font = "8px monospace";
-    ctx.textAlign = "center";
-    for (let v = 0; v <= 10; v++) {
-      const vx = slideX + (v / 10) * vernierSpanPx;
-      const isCoinc = v === vernierDiv;
-      ctx.lineWidth = v === 0 || v === 10 || isCoinc ? 1.7 : 0.9;
-      ctx.strokeStyle = isCoinc ? "#34d399" : "#f8fafc";
-      ctx.beginPath();
-      ctx.moveTo(vx, beamY + beamH);
-      ctx.lineTo(vx, beamY + beamH + (v % 5 === 0 ? 12 : 8));
-      ctx.stroke();
-    }
-
-    // 5. Realistic Specimen / Hollow Cylinder Depth Setup
-    const specWpx = clamp(targetCm, 0.3, 7.0) * pxPerCm;
-    const jawZoneY = beamY + beamH + 34;
-
-    if (isDepthMode) {
-      // Hollow cylinder with depth rod measuring from top rim down to inner floor
-      const cylLeft = beamX + 28;
-      const cylTop = 152;
-      const cylW = 108;
-      const cylH = 78;
-
-      ctx.fillStyle = "rgba(148, 163, 184, 0.14)";
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(cylLeft, cylTop, cylW, cylH);
-      ctx.strokeRect(cylLeft, cylTop, cylW, cylH);
-
-      // Inner cavity floor
-      ctx.strokeStyle = "#34d399";
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(cylLeft + 8, cylTop + cylH - 12);
-      ctx.lineTo(cylLeft + cylW - 8, cylTop + cylH - 12);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Depth probe bar going down into the hollow cylinder
-      const probeLen = clamp((jawCm / 6.5) * (cylH - 14), 6, cylH - 14);
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(cylLeft + cylW / 2 - 3, cylTop - 6, 6, probeLen + 6);
-    } else if (state.specimen === "block") {
-      ctx.fillStyle = "rgba(180, 83, 9, 0.42)";
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(beamX, jawZoneY - 15, specWpx, 30);
-      ctx.strokeRect(beamX, jawZoneY - 15, specWpx, 30);
-    } else if (state.specimen === "pvc") {
-      ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(beamX, jawZoneY - 16, specWpx, 32);
-      ctx.strokeRect(beamX, jawZoneY - 16, specWpx, 32);
-      ctx.fillStyle = "rgba(8, 18, 36, 0.72)";
-      ctx.fillRect(beamX, jawZoneY - 7, specWpx, 14);
-    } else if (state.specimen === "sphere") {
-      const rPx = clamp(specWpx / 2, 10, 28);
-      const cx = beamX + rPx;
-      const radGrad = ctx.createRadialGradient(cx - rPx * 0.35, jawZoneY - rPx * 0.35, rPx * 0.1, cx, jawZoneY, rPx);
-      radGrad.addColorStop(0, "#6ee7b7");
-      radGrad.addColorStop(0.65, "#10b981");
-      radGrad.addColorStop(1, "#064e3b");
-      ctx.fillStyle = radGrad;
-      ctx.strokeStyle = "#34d399";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(cx, jawZoneY, rPx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = "rgba(167, 139, 250, 0.26)";
-      ctx.strokeStyle = "#a78bfa";
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(beamX, jawZoneY - 15, specWpx, 30);
-      ctx.strokeRect(beamX, jawZoneY - 15, specWpx, 30);
-    }
-
-    // Bottom status bar inside practical area
+    // Bottom alignment status line inside canvas
     ctx.font = "11.5px monospace";
     ctx.textAlign = "left";
     ctx.fillStyle = diffCm < 0.03 ? "#34d399" : "#94a3b8";
     ctx.fillText(
       lang === "si"
-        ? `භාණ්ඩ මානය: ${targetCm.toFixed(2)} cm  |  හනු විවරය: ${jawCm.toFixed(2)} cm  |  වෙනස: ${diffCm.toFixed(2)} cm`
-        : `Specimen Dim: ${targetCm.toFixed(2)} cm  |  Jaw/Rod: ${jawCm.toFixed(2)} cm  |  Delta: ${diffCm.toFixed(2)} cm`,
-      24,
+        ? `භාණ්ඩ මානය: ${targetCm.toFixed(2)} cm  |  කැලිපර විවරය: ${jawCm.toFixed(2)} cm  |  වෙනස: ${diffCm.toFixed(2)} cm`
+        : `Specimen Dim: ${targetCm.toFixed(2)} cm  |  Caliper: ${jawCm.toFixed(2)} cm  |  Delta: ${diffCm.toFixed(2)} cm`,
+      22,
       h - 14
     );
 
-    // --- OPTIONAL SIDE BOX (ONLY WHEN OPENED BY BUTTON) ---
+    // --- OPTIONAL SIDE BOX (ONLY WHEN OPENED VIA TOP-RIGHT BUTTON) ---
     if (state.showSideBox) {
-      const cardX = w - cardW - 16;
-      const cardY = 28;
-      const cardH = Math.min(206, h - 44);
+      const cardX = w - cardW - 14;
+      const cardY = btnY + btnH + 8;
+      const cardH = Math.min(204, h - cardY - 14);
 
       ctx.fillStyle = "#0f1e36";
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
       ctx.lineWidth = 1.2;
       ctx.fillRect(cardX, cardY, cardW, cardH);
       ctx.strokeRect(cardX, cardY, cardW, cardH);
 
       ctx.fillStyle = "#38bdf8";
-      ctx.font = "bold 12.5px sans-serif";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "left";
       ctx.fillText(
         lang === "si"
           ? "පරීක්ෂණ 01 — පාඨාංක හා පරිමාව"
           : "PRACTICAL 01 — READINGS & VOLUME",
         cardX + 14,
-        cardY + 24
+        cardY + 22
       );
 
       ctx.fillStyle = "#f1f5f9";
@@ -472,30 +601,30 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
       ctx.fillText(
         `LC = 0.01 cm (0.1 mm) | Obs = ${observedReadingCm.toFixed(2)} cm`,
         cardX + 14,
-        cardY + 50
+        cardY + 46
       );
       ctx.fillText(
         `Zero = ${state.zeroErrorMm >= 0 ? "+" : ""}${state.zeroErrorMm.toFixed(1)} mm => Corr = ${correctedReadingCm.toFixed(2)} cm`,
         cardX + 14,
-        cardY + 72
+        cardY + 68
       );
 
       ctx.fillStyle = "#34d399";
       if (state.specimen === "block") {
         const { l, b, h: ht } = state.blockDims;
-        ctx.fillText(`Block: l=${l.toFixed(1)}cm, b=${b.toFixed(1)}cm, h=${ht.toFixed(1)}cm`, cardX + 14, cardY + 98);
+        ctx.fillText(`Block: l=${l.toFixed(1)}cm, b=${b.toFixed(1)}cm, h=${ht.toFixed(1)}cm`, cardX + 14, cardY + 94);
       } else if (state.specimen === "pvc") {
         const { doCm, diCm, lCm } = state.pvcDims;
-        ctx.fillText(`PVC: d_o=${doCm.toFixed(1)}cm, d_i=${diCm.toFixed(1)}cm, l=${lCm.toFixed(1)}cm`, cardX + 14, cardY + 98);
+        ctx.fillText(`PVC: d_o=${doCm.toFixed(1)}cm, d_i=${diCm.toFixed(1)}cm, l=${lCm.toFixed(1)}cm`, cardX + 14, cardY + 94);
       } else if (state.specimen === "sphere") {
-        ctx.fillText(`Sphere: diameter d = ${state.sphereDims.dCm.toFixed(2)} cm`, cardX + 14, cardY + 98);
+        ctx.fillText(`Sphere: diameter d = ${state.sphereDims.dCm.toFixed(2)} cm`, cardX + 14, cardY + 94);
       } else {
-        ctx.fillText(`Hollow Cyl: d = ${state.cylDims.dCm.toFixed(2)} cm, l = ${state.cylDims.lCm.toFixed(2)} cm`, cardX + 14, cardY + 98);
+        ctx.fillText(`Hollow Cyl: d = ${state.cylDims.dCm.toFixed(2)} cm, l = ${state.cylDims.lCm.toFixed(2)} cm`, cardX + 14, cardY + 94);
       }
 
       ctx.fillStyle = "#fbbf24";
       ctx.font = "bold 12px monospace";
-      ctx.fillText(`Volume V = ${volCm3.toFixed(2)} cm³`, cardX + 14, cardY + 124);
+      ctx.fillText(`Volume V = ${volCm3.toFixed(2)} cm³`, cardX + 14, cardY + 120);
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "10.5px sans-serif";
@@ -504,7 +633,7 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
           ? "ශෝධිත පාඨාංකය = නිරීක්ෂිත − මූලාංක වරද."
           : "Corrected = Observed − signed zero error.",
         cardX + 14,
-        cardY + 154
+        cardY + 148
       );
     }
   }
@@ -513,12 +642,7 @@ window.PRACTICAL_2D_LABS["p01"] = (function () {
     const { beamX, pxPerCm } = state.lastLayout;
     const nextCm = clamp((x - beamX) / pxPerCm, 0, 7.0);
     state.jawOpenCm = Math.round(nextCm * 100) / 100;
-    if (ui && typeof ui.redraw === "function") {
-      ui.redraw();
-      return;
-    }
-    const canvas = document.getElementById("simCanvas");
-    if (canvas) render(canvas.getContext("2d"), canvas, lang, ui);
+    redrawNow(lang, ui);
   }
 
   return { render, onDragX };
